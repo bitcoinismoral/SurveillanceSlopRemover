@@ -11,6 +11,13 @@ SRC="$(cd "$(dirname "$0")" && pwd)"   # this repository
 OSS="$ROOT/oss"
 OUT="$ROOT/oss-out"
 APK="$ROOT/SurveillanceSlopRemover.apk"
+KS="$ROOT/signing/release.p12"
+PWF="$ROOT/signing/password.txt"
+if [ ! -f "$KS" ] || [ ! -f "$PWF" ]; then
+  echo "ERROR: the existing release key and password file are required under $ROOT/signing/." >&2
+  echo "Refusing to generate a replacement signing identity, which installed phones would reject." >&2
+  exit 1
+fi
 export JAVA_HOME="$(echo $ROOT/tools/jdk/zulu*/zulu-17.jdk/Contents/Home)"
 export PATH="$JAVA_HOME/bin:$PATH"
 rm -rf "$OUT"; mkdir -p "$OUT"/{stubs,classes,dex,bt,test,apk}
@@ -40,15 +47,7 @@ echo "== 6/8 package (resources.arsc + PNGs stored uncompressed, as Android 11+ 
 (cd "$OUT/apk" && zip -q -X -9 "$OUT/unsigned.apk" AndroidManifest.xml classes.dex res/drawable-anydpi-v26/ic_launcher.xml res/xml/accessibility_service.xml \
   && zip -q -X -0 "$OUT/unsigned.apk" resources.arsc $(find res -name '*.png' | sort))
 
-echo "== 7/8 signing key"
-KS="$ROOT/signing/release.p12"; PWF="$ROOT/signing/password.txt"
-if [ ! -f "$KS" ]; then
-  mkdir -p "$ROOT/signing"; chmod 700 "$ROOT/signing"
-  openssl rand -hex 16 > "$PWF"; chmod 600 "$PWF"
-  keytool -genkeypair -storetype PKCS12 -keystore "$KS" -alias xlinkcleaner -keyalg RSA -keysize 4096 \
-    -validity 36500 -storepass:file "$PWF" -keypass:file "$PWF" -dname "CN=Link Cleaner" >/dev/null 2>&1
-  chmod 600 "$KS"
-fi
+echo "== 7/8 using existing signing key (never auto-replaced)"
 
 echo "== 8/8 sign + verify (apksig), check alignment"
 javac -nowarn -cp "$OSS/apksig.jar" -d "$OUT/bt" "$SRC/buildtools/Sign.java"

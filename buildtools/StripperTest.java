@@ -1,7 +1,7 @@
 import io.github.bitcoinismoral.linkcleaner.MetadataStripper;
 import java.util.Base64;
 
-/** Build-time check of the photo metadata stripper on an embedded JPEG (GPS, phone model, rotation 8, comment, appended video). */
+/** Build-time checks of the lossless photo metadata strippers on embedded samples. */
 final class StripperTest {
     static final String JPEG_B64 =
         "/9j/4AAQSkZJRgABAQAAAQABAAD/4QCsRXhpZgAATU0AKgAAAAgAAwEQAAIAAAAMAAAAMgESAAMAAAABAAgAAIglAAQAAAABAAAA" +
@@ -31,6 +31,7 @@ final class StripperTest {
         if ((r.data[r.data.length - 2] & 0xff) != 0xFF || (r.data[r.data.length - 1] & 0xff) != 0xD9) { fails++; System.out.println("FAIL output does not end at EOI"); }
         if (MetadataStripper.strip(new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}) != null) { fails++; System.out.println("FAIL accepted garbage"); }
         fails += checkWebpOrientation();
+        fails += checkWebpStructure();
         fails += checkPngOrientation();
         fails += checkGif();
         System.out.println((fails == 0 ? "photo stripper: all checks passed" : "photo stripper: " + fails + " FAILED"));
@@ -68,6 +69,33 @@ final class StripperTest {
         int ifd = exif + rd(data, exif + 4, 4, false);
         if (rd(data, ifd, 2, false) != 1 || rd(data, ifd + 2, 2, false) != 0x112
                 || rd(data, ifd + 10, 2, false) != 6) return 1;
+        return 0;
+    }
+
+    /** A truncated RIFF must not be shared as a successfully cleaned, but broken, WebP. */
+    private static int checkWebpStructure() {
+        byte[] original = Base64.getDecoder().decode("UklGRmwAAABXRUJQVlA4WAoAAAAIAAAAAQAAAgAAVlA4TA8AAAAvAYAAAAdQwIj+ByKi/wEARVhJRjYAAABNTQAqAAAACAACARAAAgAAAA8AAAAmARIAAwAAAAEABgAAAAAAAEV4YW1wbGUgQ2FtZXJhAAA=");
+        MetadataStripper.Result complete = MetadataStripper.strip(original);
+        if (complete == null) {
+            System.out.println("FAIL valid WebP rejected by structural checks");
+            return 1;
+        }
+        for (int length = 0; length < original.length; length++) {
+            byte[] truncated = java.util.Arrays.copyOf(original, length);
+            if (MetadataStripper.strip(truncated) != null) {
+                System.out.println("FAIL accepted WebP truncated to " + length + " bytes");
+                return 1;
+            }
+        }
+        byte[] withTail = java.util.Arrays.copyOf(original, original.length + 13);
+        byte[] secret = "APPEND-SECRET".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        System.arraycopy(secret, 0, withTail, original.length, secret.length);
+        MetadataStripper.Result clean = MetadataStripper.strip(withTail);
+        if (clean == null || !java.util.Arrays.equals(complete.data, clean.data)
+                || !clean.removed.contains("embedded video / extra images")) {
+            System.out.println("FAIL WebP data appended outside RIFF was not removed and reported");
+            return 1;
+        }
         return 0;
     }
 

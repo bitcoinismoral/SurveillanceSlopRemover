@@ -19,7 +19,7 @@ import java.util.zip.CRC32;
  *        shown sideways.
  *  PNG:  drops text chunks (tEXt/zTXt/iTXt, often software/author/creation data), eXIf, tIME and
  *        unknown ancillary chunks. Keeps colour/transparency/animation chunks and display orientation.
- *  WebP: replaces EXIF with orientation only when needed, drops XMP and updates the RIFF header.
+ *  WebP: replaces EXIF with orientation only when needed, drops XMP/appended data and updates the RIFF header.
  * GIF: keeps image and playback blocks and removes non-rendering metadata.
  * Other formats return null (the caller re-encodes them instead).
  */
@@ -241,18 +241,23 @@ public final class MetadataStripper {
 
     private static Result webp(byte[] b) {
         Set<String> removed = new LinkedHashSet<>();
-        int riffEnd = Math.min(b.length, 8 + u32(b, 4, true));
+        int declaredSize = u32(b, 4, true);
+        if (declaredSize < 4 || declaredSize > b.length - 8) return null;
+        int riffEnd = 8 + declaredSize;
         ByteArrayOutputStream out = new ByteArrayOutputStream(b.length);
         out.write(b, 0, 12);
         int i = 12;
         int flagsOffset = -1;
         boolean wroteOrientation = false;
+        boolean hasImage = false;
         while (i + 8 <= riffEnd) {
             String fourcc = ascii(b, i, 4);
             int size = u32(b, i + 4, true);
+            int remaining = riffEnd - i - 8;
+            if (size < 0 || size > remaining) return null;
             int padded = size + (size & 1);
-            if (size < 0 || i + 8 + size > b.length) return null;
-            int chunkLen = Math.min(8 + padded, b.length - i);
+            if (padded > remaining) return null;
+            int chunkLen = 8 + padded;
             if (fourcc.equals("EXIF")) {
                 removed.add(CAMERA);
                 int tiff = i + 8;
@@ -269,6 +274,7 @@ public final class MetadataStripper {
             }
             else if (fourcc.equals("XMP ")) { removed.add(XMP); }
             else {
+                if (fourcc.equals("VP8 ") || fourcc.equals("VP8L") || fourcc.equals("ANMF")) hasImage = true;
                 int start = out.size();
                 out.write(b, i, chunkLen);
                 if (fourcc.equals("VP8X")) {
@@ -278,6 +284,8 @@ public final class MetadataStripper {
             }
             i += 8 + padded;
         }
+        if (i != riffEnd || !hasImage) return null;
+        if (riffEnd < b.length) removed.add(EMBEDDED);
         byte[] r = out.toByteArray();
         if (flagsOffset >= 0) {
             r[flagsOffset] = (byte) ((r[flagsOffset] & ~0x0C) | (wroteOrientation ? 0x08 : 0));
