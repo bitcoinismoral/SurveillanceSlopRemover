@@ -11,8 +11,8 @@ android {
         minSdk 29
         targetSdk 34
         // keep in sync with VERSION_CODE / VERSION_NAME in buildtools/ResEncoder.java (CI checks this)
-        versionCode 11
-        versionName '3.6'
+        versionCode 12
+        versionName '3.7'
     }
 
     sourceSets {

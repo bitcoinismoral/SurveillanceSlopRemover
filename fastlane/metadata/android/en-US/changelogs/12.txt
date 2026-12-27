@@ -1,0 +1,4 @@
+• Animated GIFs retain their frames, timing and looping
+• YouTube embed links retain the caption setting
+• PNG and WebP photos retain their display orientation
+• Safer handling for damaged WebP files and appended data

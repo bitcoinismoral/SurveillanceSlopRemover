@@ -14,6 +14,12 @@ RepoType: git
 Repo: https://github.com/bitcoinismoral/SurveillanceSlopRemover.git
 
 Builds:
+  - versionName: '3.7'
+    versionCode: 12
+    commit: v3.7
+    subdir: android
+    gradle:
+      - yes
   - versionName: '3.6'
     versionCode: 11
     commit: v3.6
@@ -24,5 +30,5 @@ Builds:
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
 UpdateCheckData: android/build.gradle|versionCode\s(\d+)|.|versionName\s'([^']+)'
-CurrentVersion: '3.6'
-CurrentVersionCode: 11
+CurrentVersion: '3.7'
+CurrentVersionCode: 12
